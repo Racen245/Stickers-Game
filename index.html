@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#79bd35">
+<title>Juego de stickers</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; width:100%; height:100%; overflow:hidden; font-family:Arial, sans-serif; touch-action:none; }
+  body { background:#6264e8; }
+  #app {
+    position:relative; width:100vw; height:100dvh; overflow:hidden;
+    background:linear-gradient(145deg,#a4ed45 0%,#69b92c 45%,#4e9d22 100%);
+    border:clamp(8px,1.4vw,20px) solid #70b92d;
+    border-radius:clamp(18px,3vw,42px);
+    box-shadow:inset 0 0 0 5px #a6e34a, inset 0 0 0 10px #4d9b20;
+  }
+  #frame {
+    position:absolute; inset:3.5% 7.5% 3.5% 3.5%;
+    border-radius:5.5% / 8%;
+    background:#ffcf25; padding:clamp(8px,1.3vw,18px);
+    box-shadow:inset 0 0 0 5px #e9a51b, 0 2px 5px #477d1c;
+  }
+  #stage {
+    position:relative; width:100%; height:100%; overflow:hidden;
+    background:#ffffff; border:clamp(3px,.45vw,6px) solid #b7b7b7;
+    border-radius:clamp(20px,3vw,42px); box-shadow:inset 0 0 8px #aaa;
+    touch-action:none;
+  }
+  #scene {
+    position:absolute; inset:0; z-index:0; pointer-events:none; overflow:hidden;
+  }
+  #scene img {
+    width:100%; height:100%; object-fit:cover; display:block; pointer-events:none;
+  }
+  #art { position:relative; z-index:1; width:100%; height:100%; overflow:hidden; touch-action:none; }
+  #toolbar {
+    position:absolute; z-index:20; right:.65%; top:9%; bottom:9%;
+    width:5.8%; min-width:52px; display:flex; flex-direction:column;
+    justify-content:space-between; align-items:center;
+  }
+  .tool {
+    width:min(100%,76px); aspect-ratio:1; border-radius:50%; border:4px solid #d4d4d4;
+    box-shadow:0 3px 0 #777, inset 0 0 0 4px rgba(255,255,255,.35);
+    display:grid; place-items:center; font-size:clamp(23px,3.1vw,43px);
+    cursor:pointer; color:white; user-select:none; touch-action:manipulation;
+  }
+  .tool:active { transform:scale(.94); }
+  #bgBtn { background:#168bd7; } #stickBtn { background:#ee55a0; }
+  #groupBtn { background:#8a55d7; } #undoBtn { background:#efa91b; }
+  #clearBtn { background:#e94b29; }
+  .sticker {
+    position:absolute; display:grid; place-items:center; touch-action:none;
+    user-select:none; transform-origin:center center;
+  }
+  .sticker.selected { outline:3px dashed #1678e8; outline-offset:5px; border-radius:12px; }
+  .sticker-img {
+    width:100%; height:100%; object-fit:contain; pointer-events:none; display:block;
+    filter:drop-shadow(1px 3px 2px rgba(0,0,0,0.28));
+  }
+  #modalShade { position:absolute; inset:0; z-index:40; background:rgba(35,45,75,.48); display:none; align-items:center; justify-content:center; padding:2%; }
+  #modal {
+    width:min(86%,860px); max-height:90%; overflow:auto; background:#ffca24;
+    border:7px solid #ef8d26; border-radius:28px; padding:clamp(10px,1.6vw,18px) clamp(14px,2vw,24px);
+    box-shadow:0 8px 25px #3338; touch-action:pan-y;
+  }
+  #modalHead {
+    display:flex; justify-content:space-between; align-items:center;
+    margin-bottom:10px; gap:10px; min-height:56px;
+  }
+  #modalTitle { font-size:clamp(20px,3vw,30px); font-weight:bold; color:#553b16; }
+  #closeModal {
+    border:0; border-radius:50%; background:#ed4a24; color:white;
+    width:44px; height:44px; font-size:28px; font-weight:bold; cursor:pointer;
+    flex-shrink:0; display:grid; place-items:center;
+  }
+  .tabs {
+    display:flex; justify-content:center; align-items:center; gap:14px;
+    flex:1; flex-wrap:wrap;
+  }
+  .tab {
+    width:60px; height:60px; border-radius:50%;
+    border:4px solid #d47a1c; background:#ffe074;
+    padding:5px; cursor:pointer; touch-action:manipulation;
+    display:grid; place-items:center;
+    box-shadow:0 3px 0 #b86614;
+    transition:transform .1s ease;
+  }
+  .tab:active { transform:scale(.93); }
+  .tab.active {
+    background:#458b24; border-color:#ffffff;
+    box-shadow:0 0 0 4px #2d6115, 0 4px 8px rgba(0,0,0,0.3);
+    transform:scale(1.06);
+  }
+  .tab img {
+    width:100%; height:100%; object-fit:contain; display:block; pointer-events:none;
+  }
+  .choices { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:14px; }
+  .choices.sticker-cluster {
+    display:grid;
+    grid-template-columns:repeat(auto-fill, minmax(84px, 1fr));
+    gap:14px;
+    padding:6px 4px 10px;
+    align-items:center;
+    justify-items:center;
+  }
+  .choice {
+    min-height:92px; border:4px dashed #458b24; border-radius:22px; background:#ffe68b;
+    display:grid; place-items:center; padding:8px;
+    touch-action:manipulation; cursor:pointer;
+  }
+  .sticker-item {
+    border:0; background:transparent; padding:6px; margin:0;
+    width:84px; height:84px; display:flex; align-items:center; justify-content:center;
+    cursor:pointer; touch-action:manipulation; border-radius:14px;
+    overflow:hidden; position:relative;
+  }
+  .sticker-item:active { transform:scale(.92); }
+  .sticker-item img {
+    max-width:100%; max-height:100%; width:auto; height:auto;
+    object-fit:contain; display:block; pointer-events:none;
+    filter:drop-shadow(1px 3px 2px rgba(0,0,0,0.25));
+  }
+  .swatch { width:100%; height:74px; border:3px solid #777; border-radius:12px; overflow:hidden; position:relative; background:#fff; }
+  .swatch img { width:100%; height:100%; object-fit:cover; display:block; }
+  .emptyMsg {
+    grid-column:1 / -1;
+    text-align:center; padding:20px 12px;
+    color:#553b16; font-size:17px; font-weight:bold;
+  }
+  #hint {
+    position:absolute; z-index:10; left:50%; bottom:2%; transform:translateX(-50%);
+    color:#233318; font-size:clamp(11px,1.2vw,15px); background:#ffffffd4;
+    padding:5px 12px; border-radius:20px; pointer-events:none; white-space:nowrap;
+  }
+  @media (max-width:600px) {
+    #frame { inset:3% 16% 3% 2%; }
+    #toolbar { right:1%; width:12%; min-width:42px; top:8%; bottom:8%; }
+    .tool { min-width:42px; border-width:3px; }
+    #modal { width:94%; padding:10px 12px; }
+    .tabs { gap:8px; }
+    .tab { width:48px; height:48px; }
+    #closeModal { width:38px; height:38px; font-size:24px; }
+    .choices { grid-template-columns:repeat(2, 1fr); }
+    .choices.sticker-cluster {
+      grid-template-columns:repeat(auto-fill, minmax(68px, 1fr));
+      gap:10px;
+    }
+    .sticker-item { width:68px; height:68px; padding:4px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="frame">
+    <div id="stage">
+      <div id="scene"></div>
+      <div id="art"></div>
+    </div>
+  </div>
+  <div id="toolbar">
+    <button class="tool" id="bgBtn" aria-label="Fondos" title="Fondos">🖼️</button>
+    <button class="tool" id="stickBtn" aria-label="Stickers" title="Stickers">⭐</button>
+    <button class="tool" id="groupBtn" aria-label="Agrupar o desagrupar" title="Agrupar / desagrupar">⛓️</button>
+    <button class="tool" id="undoBtn" aria-label="Deshacer" title="Deshacer">↶</button>
+    <button class="tool" id="clearBtn" aria-label="Borrar todo" title="Borrar todo">🗑️</button>
+  </div>
+  <div id="hint">Toca para agrandar (2× · 4× · 1×) · El último que mueves queda encima · Agrupa o desagrupa</div>
+  <div id="modalShade"><div id="modal">
+    <div id="modalHead">
+      <div id="modalTitle"></div>
+      <div id="tabs" class="tabs" style="display:none;"></div>
+      <button id="closeModal" aria-label="Cerrar">×</button>
+    </div>
+    <div id="choices" class="choices"></div>
+  </div></div>
+</div>
+<script>
+(() => {
+  const art = document.getElementById('art');
+  const stage = document.getElementById('stage');
+  const scene = document.getElementById('scene');
+  const shade = document.getElementById('modalShade');
+  const title = document.getElementById('modalTitle');
+  const tabsEl = document.getElementById('tabs');
+  const choices = document.getElementById('choices');
+  const hint = document.getElementById('hint');
+  let objects = [], selected = [], background = 'white', nextId = 1, history = [];
+  let pointer = null, moved = false, dragStart = null, startPositions = null, downTargetId = null;
+  let activeStickerTab = 'animals';
+
+  // 1. Fondos: Blanco (#ffffff) + archivos exactos en "backgrounds/"
+  const BACKGROUNDS = [
+    { key: 'white', label: 'Blanco', color: '#ffffff' },
+    { key: 'city', label: 'Ciudad', img: 'backgrounds/city.png' },
+    { key: 'farm', label: 'Granja', img: 'backgrounds/farm.png' },
+    { key: 'haunted', label: 'Casa embrujada', img: 'backgrounds/haunted.png' },
+    { key: 'jungle', label: 'Jungla', img: 'backgrounds/jungle.png' },
+    { key: 'ocean', label: 'Océano', img: 'backgrounds/ocean.png' },
+    { key: 'planet', label: 'Planeta', img: 'backgrounds/planet.png' },
+    { key: 'playground', label: 'Parque', img: 'backgrounds/playground.png' },
+    { key: 'space', label: 'Espacio', img: 'backgrounds/space_bg.jpg' }
+  ];
+
+  // 2-6. Categorías de stickers con iconos circulares en "category icons/"
+  const STICKER_CATEGORIES = [
+    {
+      key: 'animals',
+      label: 'Animales',
+      icon: 'category icons/icon_animals.png',
+      folder: 'animal stickers',
+      items: [
+        'cow.png', 'pig.png', 'sheep.png', 'chicken.png', 'horse.png',
+        'duck.png', 'rabbit.png', 'goat.png', 'dog.png', 'cat.png',
+        'monkey.png', 'elephant.png', 'crocodile.png', 'lion.png', 'bear.png',
+        'bee.png', 'butterfly.png', 'whale.png', 'shark.png', 'octopus.png'
+      ]
+    },
+    {
+      key: 'vehicles',
+      label: 'Transporte',
+      icon: 'category icons/icon_vehicles.png',
+      folder: 'transportation icon',
+      items: [
+        'car.png', 'bus.png', 'truck.png', 'taxi.png', 'police_car.png',
+        'ambulance.png', 'fire_truck.png', 'garbage_truck.png', 'excavator.png', 'tractor.png',
+        'train.png', 'airplane.png', 'helicopter.png', 'hot_air_balloon.png', 'rocket.png',
+        'sailboat.png', 'ship.png', 'submarine.png', 'bicycle.png', 'motorcycle.png'
+      ]
+    },
+    {
+      key: 'nature',
+      label: 'Naturaleza',
+      icon: 'category icons/icon_nature.png',
+      folder: 'nature icon',
+      items: [
+        'tree.png', 'pine_tree.png', 'palm_tree.png', 'bush.png', 'rock.png',
+        'sunflower.png', 'flower.png', 'tulip.png', 'mushroom.png', 'clover.png',
+        'sun.png', 'cloud.png', 'rainbow.png', 'moon.png', 'star.png',
+        'seashell.png', 'starfish.png', 'coral.png', 'seaweed.png', 'leaf.png'
+      ]
+    },
+    {
+      key: 'fun',
+      label: 'Diversión',
+      icon: 'category icons/icon_fun.png',
+      folder: 'fun icon',
+      items: [
+        'ghost.png', 'monster.png', 'alien.png', 'ufo.png', 'pumpkin.png',
+        'skeleton.png', 'robot.png', 'dinosaur.png', 'teddy_bear.png', 'rubber_duck.png',
+        'soccer_ball.png', 'balloon.png', 'kite.png', 'drum.png', 'crown.png',
+        'magic_wand.png', 'ice_cream.png', 'cupcake.png', 'gift.png', 'cake.png',
+        'treasure_chest.png'
+      ]
+    }
+  ];
+
+  const clone = x => JSON.parse(JSON.stringify(x));
+  function save() {
+    history.push(JSON.stringify({ objects, background, nextId }));
+    if (history.length > 60) history.shift();
+  }
+  function undo() {
+    if (!history.length) return;
+    const s = JSON.parse(history.pop());
+    objects = s.objects;
+    background = s.background;
+    nextId = s.nextId;
+    selected = [];
+    render();
+  }
+  function bounds(o) {
+    return { x: o.x, y: o.y, w: o.w, h: o.h };
+  }
+  function overlap(a, b) {
+    const A = bounds(a), B = bounds(b);
+    return A.x < B.x + B.w && A.x + A.w > B.x && A.y < B.y + B.h && A.y + A.h > B.y;
+  }
+
+  function bringToFront(id) {
+    const idx = objects.findIndex(o => o.id === id);
+    if (idx !== -1 && idx !== objects.length - 1) {
+      const [item] = objects.splice(idx, 1);
+      objects.push(item);
+    }
+  }
+
+  function sceneMarkup(bgKey) {
+    const bg = BACKGROUNDS.find(b => b.key === bgKey) || BACKGROUNDS[0];
+    if (bg.img) {
+      return `<img src="${bg.img}" alt="${bg.label}">`;
+    }
+    return '';
+  }
+
+  function makeSticker(src) {
+    const r = stage.getBoundingClientRect();
+    const base = Math.max(38, Math.min(54, Math.min(r.width * 0.085, r.height * 0.12)));
+    const w = base;
+    const h = base;
+    save();
+    const id = nextId++;
+    objects.push({
+      id,
+      type: 'sticker',
+      src,
+      x: r.width * 0.45 - w / 2 + (Math.random() * 24 - 12),
+      y: r.height * 0.43 - h / 2 + (Math.random() * 24 - 12),
+      w,
+      h,
+      baseW: w,
+      baseH: h,
+      sizeStep: 0
+    });
+    selected = [id];
+    render();
+  }
+
+  function renderStickerTabContent() {
+    tabsEl.innerHTML = '';
+    choices.innerHTML = '';
+    choices.classList.add('sticker-cluster');
+
+    STICKER_CATEGORIES.forEach(cat => {
+      const tabBtn = document.createElement('button');
+      tabBtn.type = 'button';
+      tabBtn.className = 'tab' + (activeStickerTab === cat.key ? ' active' : '');
+      tabBtn.setAttribute('aria-label', cat.label);
+      tabBtn.title = cat.label;
+      tabBtn.innerHTML = `<img src="${cat.icon}" alt="${cat.label}">`;
+      tabBtn.onclick = () => {
+        activeStickerTab = cat.key;
+        renderStickerTabContent();
+      };
+      tabsEl.appendChild(tabBtn);
+    });
+
+    const currentCat = STICKER_CATEGORIES.find(c => c.key === activeStickerTab) || STICKER_CATEGORIES[0];
+    if (!currentCat.items.length) {
+      const empty = document.createElement('div');
+      empty.className = 'emptyMsg';
+      empty.textContent = `Carpeta lista: "${currentCat.folder}/"`;
+      choices.appendChild(empty);
+      return;
+    }
+
+    currentCat.items.forEach(file => {
+      const src = `${currentCat.folder}/${file}`;
+      const el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'sticker-item';
+      el.innerHTML = `<img src="${src}" alt="">`;
+      el.onclick = () => { makeSticker(src); closeModal(); };
+      choices.appendChild(el);
+    });
+  }
+
+  function openModal(kind) {
+    choices.innerHTML = '';
+    if (kind === 'bg') {
+      title.textContent = 'Elige un fondo';
+      title.style.display = '';
+      choices.classList.remove('sticker-cluster');
+      tabsEl.style.display = 'none';
+      BACKGROUNDS.forEach(bg => {
+        const el = document.createElement('button');
+        el.type = 'button';
+        el.className = 'choice';
+        const preview = bg.img
+  ? `<img src="${bg.img}" alt="">`
+  : '';
+el.innerHTML = `<span class="swatch" style="background:${bg.color || '#fff'}">${preview}</span>`;
+        el.onclick = () => { save(); background = bg.key; render(); closeModal(); };
+        choices.appendChild(el);
+      });
+    } else {
+      title.textContent = '';
+      title.style.display = 'none';
+      tabsEl.style.display = 'flex';
+      renderStickerTabContent();
+    }
+    shade.style.display = 'flex';
+  }
+
+  function closeModal() { shade.style.display = 'none'; }
+
+  function stickerMarkup(src) {
+    return `<img class="sticker-img" src="${src}" alt="" draggable="false">`;
+  }
+
+  function render() {
+    const bgObj = BACKGROUNDS.find(b => b.key === background) || BACKGROUNDS[0];
+    stage.style.background = bgObj.color || '#ffffff';
+    scene.innerHTML = sceneMarkup(background);
+    art.innerHTML = '';
+    objects.forEach(o => {
+      const el = document.createElement('div');
+      el.className = 'sticker' + (selected.includes(o.id) ? ' selected' : '');
+      el.dataset.id = o.id;
+      el.style.left = o.x + 'px';
+      el.style.top = o.y + 'px';
+      el.style.width = o.w + 'px';
+      el.style.height = o.h + 'px';
+      if (o.type === 'group') {
+        o.children.forEach(c => {
+          const child = document.createElement('div');
+          child.style.position = 'absolute';
+          child.style.left = c.x + 'px';
+          child.style.top = c.y + 'px';
+          child.style.width = c.w + 'px';
+          child.style.height = c.h + 'px';
+          child.innerHTML = stickerMarkup(c.src);
+          el.appendChild(child);
+        });
+      } else {
+        el.innerHTML = stickerMarkup(o.src);
+      }
+      art.appendChild(el);
+    });
+  }
+
+  function getOverlappingCluster(rootObj) {
+    const visited = new Set([rootObj.id]);
+    const queue = [rootObj];
+    while (queue.length) {
+      const curr = queue.shift();
+      for (const cand of objects) {
+        if (!visited.has(cand.id) && overlap(curr, cand)) {
+          visited.add(cand.id);
+          queue.push(cand);
+        }
+      }
+    }
+    return objects.filter(o => visited.has(o.id));
+  }
+
+  function ungroupObject(groupObj) {
+    const idx = objects.indexOf(groupObj);
+    if (idx === -1) return;
+    save();
+    const children = groupObj.children.map(c => ({
+      id: nextId++,
+      type: 'sticker',
+      src: c.src,
+      x: groupObj.x + c.x,
+      y: groupObj.y + c.y,
+      w: c.w,
+      h: c.h,
+      baseW: c.baseW || c.w,
+      baseH: c.baseH || c.h,
+      sizeStep: c.sizeStep || 0
+    }));
+    objects.splice(idx, 1, ...children);
+    selected = children.length ? [children[0].id] : [];
+    render();
+    hint.textContent = 'Desagrupado: ya puedes mover cada sticker por separado.';
+  }
+
+  function groupCluster(cluster) {
+    if (cluster.length < 2) return false;
+    const minX = Math.min(...cluster.map(o => o.x));
+    const minY = Math.min(...cluster.map(o => o.y));
+    const maxRight = Math.max(...cluster.map(o => o.x + o.w));
+    const maxBottom = Math.max(...cluster.map(o => o.y + o.h));
+
+    const children = [];
+    cluster.forEach(o => {
+      if (o.type === 'group') {
+        o.children.forEach(c => {
+          children.push({
+            src: c.src,
+            x: (o.x + c.x) - minX,
+            y: (o.y + c.y) - minY,
+            w: c.w,
+            h: c.h,
+            baseW: c.baseW || c.w,
+            baseH: c.baseH || c.h,
+            sizeStep: c.sizeStep || 0
+          });
+        });
+      } else {
+        children.push({
+          src: o.src,
+          x: o.x - minX,
+          y: o.y - minY,
+          w: o.w,
+          h: o.h,
+          baseW: o.baseW || o.w,
+          baseH: o.baseH || o.h,
+          sizeStep: o.sizeStep || 0
+        });
+      }
+    });
+
+    save();
+    const idsToRemove = new Set(cluster.map(o => o.id));
+    objects = objects.filter(o => !idsToRemove.has(o.id));
+    const g = {
+      id: nextId++,
+      type: 'group',
+      x: minX,
+      y: minY,
+      w: maxRight - minX,
+      h: maxBottom - minY,
+      baseW: maxRight - minX,
+      baseH: maxBottom - minY,
+      sizeStep: 0,
+      children
+    };
+    objects.push(g);
+    selected = [g.id];
+    render();
+    hint.textContent = 'Agrupados. Toca el botón de agrupar de nuevo para separar.';
+    return true;
+  }
+
+  function selectedObjects() { return objects.filter(o => selected.includes(o.id)); }
+
+  function groupSelected() {
+    const chosen = selectedObjects();
+    const groupToUngroup = chosen.find(o => o.type === 'group');
+    if (groupToUngroup) {
+      ungroupObject(groupToUngroup);
+      return;
+    }
+    if (chosen.length === 1) {
+      const cluster = getOverlappingCluster(chosen[0]);
+      if (cluster.length >= 2) {
+        groupCluster(cluster);
+        return;
+      }
+    }
+    if (chosen.length < 2) {
+      hint.textContent = 'Superpón stickers o selecciona un grupo para separarlo.';
+      return;
+    }
+    let hasOverlap = false;
+    for (let i = 0; i < chosen.length; i++) {
+      for (let j = i + 1; j < chosen.length; j++) {
+        if (overlap(chosen[i], chosen[j])) hasOverlap = true;
+      }
+    }
+    if (!hasOverlap) {
+      hint.textContent = 'Los stickers seleccionados deben superponerse para agrupar.';
+      return;
+    }
+    groupCluster(chosen);
+  }
+
+  function cycleObjectSize(obj) {
+    if (!obj) return;
+    save();
+    const origW = obj.baseW || obj.w;
+    const origH = obj.baseH || obj.h;
+    const currentStep = obj.sizeStep || 0;
+    const nextStep = (currentStep + 1) % 3;
+
+    let newW, newH, label;
+    if (nextStep === 1) {
+      newW = origW * 2;
+      newH = origH * 2;
+      label = '1.er toque: tamaño doble (2×). Toca otra vez para agrandar más.';
+    } else if (nextStep === 2) {
+      newW = origW * 4;
+      newH = origH * 4;
+      label = '2.º toque: crece de nuevo al doble (4×). Toca otra vez para volver al original.';
+    } else {
+      newW = origW;
+      newH = origH;
+      label = '3.er toque: volvió a su tamaño original (1×).';
+    }
+
+    const oldCx = obj.x + obj.w / 2;
+    const oldCy = obj.y + obj.h / 2;
+    const prevW = obj.w;
+    const prevH = obj.h;
+
+    obj.baseW = origW;
+    obj.baseH = origH;
+    obj.sizeStep = nextStep;
+    obj.w = newW;
+    obj.h = newH;
+    obj.x = oldCx - newW / 2;
+    obj.y = oldCy - newH / 2;
+
+    if (obj.type === 'group') {
+      const ratioW = newW / prevW;
+      const ratioH = newH / prevH;
+      obj.children.forEach(c => {
+        c.x *= ratioW;
+        c.y *= ratioH;
+        c.w *= ratioW;
+        c.h *= ratioH;
+      });
+    }
+
+    selected = [obj.id];
+    render();
+    hint.textContent = label;
+  }
+
+  function point(e) {
+    const r = stage.getBoundingClientRect();
+    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  art.addEventListener('pointerdown', e => {
+    if (shade.style.display === 'flex') return;
+    const target = e.target.closest('.sticker');
+    const p = point(e);
+    pointer = e.pointerId;
+    moved = false;
+    dragStart = p;
+    startPositions = null;
+    downTargetId = target ? Number(target.dataset.id) : null;
+    try { art.setPointerCapture(e.pointerId); } catch (_) {}
+
+    if (!target) {
+      if (selected.length) { selected = []; render(); }
+      return;
+    }
+
+    const id = downTargetId;
+    selected = [id];
+    startPositions = objects.map((o, idx) => ({ id: o.id, x: o.x, y: o.y, index: idx }));
+    bringToFront(id);
+    render();
+    e.preventDefault();
+  });
+
+  art.addEventListener('pointermove', e => {
+    if (pointer !== e.pointerId || !startPositions || downTargetId === null) return;
+    const p = point(e), dx = p.x - dragStart.x, dy = p.y - dragStart.y;
+    if (Math.abs(dx) + Math.abs(dy) > 5) moved = true;
+    if (!moved) return;
+    const orig = startPositions.find(s => s.id === downTargetId);
+    const o = objects.find(o => o.id === downTargetId);
+    if (orig && o) {
+      o.x = orig.x + dx;
+      o.y = orig.y + dy;
+    }
+    render();
+  });
+
+  function finish(e) {
+    if (pointer !== e.pointerId) return;
+    const tappedId = downTargetId;
+
+    if (moved && startPositions) {
+      const after = clone(objects);
+      const before = startPositions
+        .slice()
+        .sort((a, b) => a.index - b.index)
+        .map(s => {
+          const cur = objects.find(o => o.id === s.id);
+          return { ...cur, x: s.x, y: s.y };
+        });
+      objects = before;
+      save();
+      objects = after;
+      render();
+    } else if (!moved && tappedId !== null) {
+      const currentObj = objects.find(o => o.id === tappedId);
+      cycleObjectSize(currentObj);
+    }
+
+    pointer = null;
+    startPositions = null;
+    moved = false;
+    downTargetId = null;
+  }
+
+  art.addEventListener('pointerup', finish);
+  art.addEventListener('pointercancel', finish);
+
+  document.getElementById('bgBtn').onclick = () => openModal('bg');
+  document.getElementById('stickBtn').onclick = () => openModal('stick');
+  document.getElementById('groupBtn').onclick = groupSelected;
+  document.getElementById('undoBtn').onclick = undo;
+  document.getElementById('clearBtn').onclick = () => {
+    if (!objects.length && background === 'white') return;
+    save();
+    objects = [];
+    selected = [];
+    background = 'white';
+    render();
+    hint.textContent = 'Pantalla limpia';
+  };
+  document.getElementById('closeModal').onclick = closeModal;
+  shade.addEventListener('pointerdown', e => { if (e.target === shade) closeModal(); });
+  render();
+})();
+</script>
+<script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js');
+  }
+</script>
+</body>
+</html>
