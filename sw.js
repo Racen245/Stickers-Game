@@ -1,4 +1,4 @@
-const CACHE_NAME = 'stickers-game-v1';
+const CACHE_NAME = 'stickers-game-v2';
 
 // 1. Al instalar, guarda la página principal
 self.addEventListener('install', (event) => {
