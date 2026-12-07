@@ -55,9 +55,31 @@
     user-select:none; transform-origin:center center;
   }
   .sticker.selected { outline:3px dashed #1678e8; outline-offset:5px; border-radius:12px; }
+  @keyframes stickerFloat {
+    0%, 100% { transform:translateY(0px) rotate(0deg); }
+    50% { transform:translateY(-4px) rotate(1.4deg); }
+  }
+  @keyframes stickerPop {
+    0% { transform:scale(0.92); }
+    60% { transform:scale(1.06); }
+    100% { transform:scale(1); }
+  }
   .sticker-img {
     width:100%; height:100%; object-fit:contain; pointer-events:none; display:block;
     filter:drop-shadow(1px 3px 2px rgba(0,0,0,0.28));
+    animation:stickerFloat 3.4s ease-in-out infinite;
+    transform-origin:center center;
+  }
+  .sticker:nth-child(2n) .sticker-img {
+    animation-duration:3.9s;
+    animation-delay:-0.8s;
+  }
+  .sticker:nth-child(3n) .sticker-img {
+    animation-duration:4.3s;
+    animation-delay:-1.6s;
+  }
+  .sticker.pop .sticker-img {
+    animation:stickerPop .28s ease-out, stickerFloat 3.4s ease-in-out .28s infinite;
   }
   #modalShade { position:absolute; inset:0; z-index:40; background:rgba(35,45,75,.48); display:none; align-items:center; justify-content:center; padding:2%; }
   #modal {
@@ -129,11 +151,6 @@
     text-align:center; padding:20px 12px;
     color:#553b16; font-size:17px; font-weight:bold;
   }
-  #hint {
-    position:absolute; z-index:10; left:50%; bottom:2%; transform:translateX(-50%);
-    color:#233318; font-size:clamp(11px,1.2vw,15px); background:#ffffffd4;
-    padding:5px 12px; border-radius:20px; pointer-events:none; white-space:nowrap;
-  }
   @media (max-width:600px) {
     #frame { inset:3% 16% 3% 2%; }
     #toolbar { right:1%; width:12%; min-width:42px; top:8%; bottom:8%; }
@@ -166,7 +183,6 @@
     <button class="tool" id="undoBtn" aria-label="Deshacer" title="Deshacer">↶</button>
     <button class="tool" id="clearBtn" aria-label="Borrar todo" title="Borrar todo">🗑️</button>
   </div>
-  <div id="hint">Toca para agrandar (2× · 4× · 1×) · El último que mueves queda encima · Agrupa o desagrupa</div>
   <div id="modalShade"><div id="modal">
     <div id="modalHead">
       <div id="modalTitle"></div>
@@ -185,12 +201,11 @@
   const title = document.getElementById('modalTitle');
   const tabsEl = document.getElementById('tabs');
   const choices = document.getElementById('choices');
-  const hint = document.getElementById('hint');
   let objects = [], selected = [], background = 'white', nextId = 1, history = [];
   let pointer = null, moved = false, dragStart = null, startPositions = null, downTargetId = null;
   let activeStickerTab = 'animals';
+  let poppingId = null;
 
-  // 1. Fondos: Blanco (#ffffff) + archivos exactos en "backgrounds/"
   const BACKGROUNDS = [
     { key: 'white', label: 'Blanco', color: '#ffffff' },
     { key: 'city', label: 'Ciudad', img: 'backgrounds/city.png' },
@@ -203,7 +218,6 @@
     { key: 'space', label: 'Espacio', img: 'backgrounds/space_bg.jpg' }
   ];
 
-  // 2-6. Categorías de stickers con iconos circulares en "category icons/"
   const STICKER_CATEGORIES = [
     {
       key: 'animals',
@@ -286,6 +300,17 @@
     }
   }
 
+  function triggerPop(id) {
+    poppingId = id;
+    render();
+    setTimeout(() => {
+      if (poppingId === id) {
+        poppingId = null;
+        render();
+      }
+    }, 320);
+  }
+
   function sceneMarkup(bgKey) {
     const bg = BACKGROUNDS.find(b => b.key === bgKey) || BACKGROUNDS[0];
     if (bg.img) {
@@ -314,7 +339,7 @@
       sizeStep: 0
     });
     selected = [id];
-    render();
+    triggerPop(id);
   }
 
   function renderStickerTabContent() {
@@ -368,9 +393,9 @@
         el.type = 'button';
         el.className = 'choice';
         const preview = bg.img
-  ? `<img src="${bg.img}" alt="">`
-  : '';
-el.innerHTML = `<span class="swatch" style="background:${bg.color || '#fff'}">${preview}</span>`;
+          ? `<img src="${bg.img}" alt="">`
+          : '';
+        el.innerHTML = `<span class="swatch" style="background:${bg.color || '#fff'}">${preview}</span>`;
         el.onclick = () => { save(); background = bg.key; render(); closeModal(); };
         choices.appendChild(el);
       });
@@ -396,7 +421,9 @@ el.innerHTML = `<span class="swatch" style="background:${bg.color || '#fff'}">${
     art.innerHTML = '';
     objects.forEach(o => {
       const el = document.createElement('div');
-      el.className = 'sticker' + (selected.includes(o.id) ? ' selected' : '');
+      const isSelected = selected.includes(o.id);
+      const isPopping = poppingId === o.id;
+      el.className = 'sticker' + (isSelected ? ' selected' : '') + (isPopping ? ' pop' : '');
       el.dataset.id = o.id;
       el.style.left = o.x + 'px';
       el.style.top = o.y + 'px';
@@ -454,7 +481,6 @@ el.innerHTML = `<span class="swatch" style="background:${bg.color || '#fff'}">${
     objects.splice(idx, 1, ...children);
     selected = children.length ? [children[0].id] : [];
     render();
-    hint.textContent = 'Desagrupado: ya puedes mover cada sticker por separado.';
   }
 
   function groupCluster(cluster) {
@@ -511,7 +537,6 @@ el.innerHTML = `<span class="swatch" style="background:${bg.color || '#fff'}">${
     objects.push(g);
     selected = [g.id];
     render();
-    hint.textContent = 'Agrupados. Toca el botón de agrupar de nuevo para separar.';
     return true;
   }
 
@@ -532,7 +557,6 @@ el.innerHTML = `<span class="swatch" style="background:${bg.color || '#fff'}">${
       }
     }
     if (chosen.length < 2) {
-      hint.textContent = 'Superpón stickers o selecciona un grupo para separarlo.';
       return;
     }
     let hasOverlap = false;
@@ -542,7 +566,6 @@ el.innerHTML = `<span class="swatch" style="background:${bg.color || '#fff'}">${
       }
     }
     if (!hasOverlap) {
-      hint.textContent = 'Los stickers seleccionados deben superponerse para agrupar.';
       return;
     }
     groupCluster(chosen);
@@ -556,19 +579,16 @@ el.innerHTML = `<span class="swatch" style="background:${bg.color || '#fff'}">${
     const currentStep = obj.sizeStep || 0;
     const nextStep = (currentStep + 1) % 3;
 
-    let newW, newH, label;
+    let newW, newH;
     if (nextStep === 1) {
       newW = origW * 2;
       newH = origH * 2;
-      label = '1.er toque: tamaño doble (2×). Toca otra vez para agrandar más.';
     } else if (nextStep === 2) {
       newW = origW * 4;
       newH = origH * 4;
-      label = '2.º toque: crece de nuevo al doble (4×). Toca otra vez para volver al original.';
     } else {
       newW = origW;
       newH = origH;
-      label = '3.er toque: volvió a su tamaño original (1×).';
     }
 
     const oldCx = obj.x + obj.w / 2;
@@ -596,8 +616,7 @@ el.innerHTML = `<span class="swatch" style="background:${bg.color || '#fff'}">${
     }
 
     selected = [obj.id];
-    render();
-    hint.textContent = label;
+    triggerPop(obj.id);
   }
 
   function point(e) {
@@ -685,7 +704,6 @@ el.innerHTML = `<span class="swatch" style="background:${bg.color || '#fff'}">${
     selected = [];
     background = 'white';
     render();
-    hint.textContent = 'Pantalla limpia';
   };
   document.getElementById('closeModal').onclick = closeModal;
   shade.addEventListener('pointerdown', e => { if (e.target === shade) closeModal(); });
